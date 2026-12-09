@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}Rift Match Analytics{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='match_history.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='overview.css') }}">
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header"><a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true">R</span>Rift Match Analytics</a>
+    {% if player_name %}<nav aria-label="Player profile"><a href="{{ profile_url('dashboard', player_name=player_name) }}">Dashboard</a><a href="{{ profile_url('matches', player_name=player_name) }}">Matches</a></nav>{% endif %}
+  </header>
+  <main class="page-shell portfolio-shell" id="content">
+    {% if in_sample %}<aside class="sample-label"><strong>Sample player</strong> · Fictional matches and players. No live Riot data.</aside>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% include 'notice.html' %}
+</body>
+</html>

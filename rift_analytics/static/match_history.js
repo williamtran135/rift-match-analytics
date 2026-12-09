@@ -190,19 +190,15 @@
 
     if (statsToggle) {
         try {
-            const savedPreference = localStorage.getItem('lemon-stats-minimized')
-                ?? localStorage.getItem('riftalytics-stats-minimized');
+            const savedPreference = localStorage.getItem('rift-stats-minimized');
             setStatsMinimized(savedPreference === 'true');
-            if (savedPreference !== null) {
-                localStorage.setItem('lemon-stats-minimized', savedPreference);
-            }
         } catch (_) { }
 
         statsToggle.addEventListener('click', () => {
             const minimized = statsToggle.getAttribute('aria-expanded') === 'true';
             setStatsMinimized(minimized);
             try {
-                localStorage.setItem('lemon-stats-minimized', String(minimized));
+                localStorage.setItem('rift-stats-minimized', String(minimized));
             } catch (_) { }
         });
     }

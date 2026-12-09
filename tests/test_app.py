@@ -5,9 +5,7 @@ from unittest.mock import patch
 
 from test_match_stats import sample_data
 
-from lemon import database
-from lemon import app
-from lemon import match_stats
+from rift_analytics import app, database, repository
 
 
 class AppTests(unittest.TestCase):
@@ -44,8 +42,8 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("Your next insight starts here", response.get_data(as_text=True))
 
-    def test_match_history_keeps_core_opgg_content(self):
-        match_stats.save_to_db(sample_data(), "Alpha#NA1")
+    def test_match_history_renders_scoreboard(self):
+        repository.save_to_db(sample_data(), "Alpha#NA1")
         with (
             patch.object(
                 app,
@@ -73,7 +71,7 @@ class AppTests(unittest.TestCase):
         self.assertNotIn("quest", html.lower())
 
     def test_dashboard_displays_current_rank_and_cached_stats(self):
-        match_stats.save_to_db(sample_data(), "Alpha#NA1")
+        repository.save_to_db(sample_data(), "Alpha#NA1")
         with (
             patch.object(app, "_load_identity", return_value=self.identity()),
             patch.object(
@@ -108,12 +106,12 @@ class AppTests(unittest.TestCase):
             response.get_data(as_text=True),
         )
 
-    def test_reset_clears_cache(self):
-        match_stats.save_to_db(sample_data(), "Alpha#NA1")
+    def test_no_public_reset(self):
+        repository.save_to_db(sample_data(), "Alpha#NA1")
         response = self.client.post("/reset")
 
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(match_stats.load_from_db("Alpha#NA1"), {"matches": []})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(len(repository.load_from_db("Alpha#NA1")["matches"]), 1)
 
 
 class TimeAgoTests(unittest.TestCase):

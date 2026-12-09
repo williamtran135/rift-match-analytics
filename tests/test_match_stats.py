@@ -3,12 +3,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from lemon import database
-from lemon import match_stats
+from rift_analytics import analytics, database, ranking, repository
 
 
 def player_match(puuid, match_id, team, win, champion):
-    row = {field: None for field in match_stats.PLAYER_MATCH_FIELDS}
+    row = dict.fromkeys(repository.PLAYER_MATCH_FIELDS)
     row.update(
         puuid=puuid,
         match_id=match_id,
@@ -87,19 +86,19 @@ class StatsTests(unittest.TestCase):
         self.database_patch.stop()
         self.temp_directory.cleanup()
 
-    def test_save_and_load_match_history_without_pandas(self):
-        result = match_stats.save_to_db(sample_data(), "Alpha#NA1")
+    def test_save_and_load_match_history(self):
+        result = repository.save_to_db(sample_data(), "Alpha#NA1")
 
         self.assertEqual(len(result["matches"]), 1)
         match = result["matches"][0]
         self.assertEqual(match["main_player"]["puuid"], "player-one")
         self.assertTrue(match["win"])
         self.assertEqual(len(match["players"]), 2)
-        self.assertEqual(match_stats.get_latest_game_time("Alpha#NA1"), 1000)
+        self.assertEqual(repository.get_latest_game_time("Alpha#NA1"), 1000)
 
     def test_player_names_update_case_insensitively(self):
-        match_stats.save_to_db(sample_data(), "Alpha#NA1")
-        match_stats.update_cached_player_name(
+        repository.save_to_db(sample_data(), "Alpha#NA1")
+        repository.update_cached_player_name(
             "player-one",
             "Current Name",
             "LIVE",
@@ -107,10 +106,10 @@ class StatsTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            match_stats.get_cached_player_name("player-one"),
+            repository.get_cached_player_name("player-one"),
             ("Current Name", "LIVE"),
         )
-        loaded = match_stats.load_from_db("current name#live")
+        loaded = repository.load_from_db("current name#live")
         self.assertEqual(len(loaded["matches"]), 1)
 
     def test_rank_is_cached_and_formatted(self):
@@ -125,11 +124,11 @@ class StatsTests(unittest.TestCase):
             }
         ]
         with (
-            patch.object(match_stats, "get_api_key", return_value="key"),
-            patch.object(match_stats, "get_ranked_stats", return_value=entries) as fetch,
+            patch.object(ranking, "get_api_key", return_value="key"),
+            patch.object(ranking, "get_ranked_stats", return_value=entries) as fetch,
         ):
-            first = match_stats.get_player_rank("player-one")
-            second = match_stats.get_player_rank("player-one")
+            first = ranking.get_player_rank("player-one")
+            second = ranking.get_player_rank("player-one")
 
         self.assertEqual(first["label"], "Diamond II · 74 LP")
         self.assertEqual(first["record"], "55W 45L · 55%")
@@ -137,18 +136,18 @@ class StatsTests(unittest.TestCase):
         fetch.assert_called_once()
 
     def test_dashboard_summary_uses_cached_matches(self):
-        matches = match_stats.save_to_db(sample_data(), "Alpha#NA1")["matches"]
-        summary = match_stats.build_dashboard_stats(matches)
+        matches = repository.save_to_db(sample_data(), "Alpha#NA1")["matches"]
+        summary = analytics.build_dashboard_stats(matches)
 
         self.assertEqual(summary["games"], 1)
         self.assertEqual(summary["wins"], 1)
         self.assertEqual(summary["top_champion"]["champ_name"], "Ahri")
 
     def test_reset_clears_runtime_data(self):
-        match_stats.save_to_db(sample_data(), "Alpha#NA1")
+        repository.save_to_db(sample_data(), "Alpha#NA1")
         database.reset_db()
 
-        self.assertEqual(match_stats.load_from_db("Alpha#NA1"), {"matches": []})
+        self.assertEqual(repository.load_from_db("Alpha#NA1"), {"matches": []})
 
 
 if __name__ == "__main__":

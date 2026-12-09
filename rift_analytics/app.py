@@ -5,24 +5,25 @@ from math import isfinite
 
 from flask import Flask, abort, redirect, render_template, request, url_for
 
-from .riot_api import get_account, get_account_by_puuid, get_api_key, get_player_info
-from .database import init_db, reset_db
+from .analytics import build_dashboard_stats
+from .database import init_db
+from .identity import parse_riot_id
+from .ingestion import fetch_recent_games, get_patch
 from .league_data import QUEUE_MAP
 from .match_history import prepare_match_history, summarize_matches
-from .match_stats import (
-    build_dashboard_stats,
-    fetch_recent_games,
+from .ranking import get_player_rank
+from .repository import (
     get_cached_player_name,
     get_latest_game_time,
-    get_patch,
-    get_player_rank,
     load_from_db,
     save_to_db,
     update_cached_player_name,
 )
+from .riot_api import get_account, get_account_by_puuid, get_api_key, get_player_info
+from .sample import sample
 
 PAGE_SIZE = 20
-RIOT_MAX_MATCH_PAGE_SIZE = 100
+MAX_HISTORY = 100
 RANK_TIERS = frozenset(
     {
         "IRON",
@@ -39,29 +40,38 @@ RANK_TIERS = frozenset(
 )
 
 
-class LemonApp(Flask):
+class AnalyticsApp(Flask):
     def get_send_file_max_age(self, filename):
         if filename and filename.replace("\\", "/").startswith("rank_icons/"):
             return 30 * 24 * 60 * 60
         return super().get_send_file_max_age(filename)
 
 
-app = LemonApp(__name__)
+app = AnalyticsApp(__name__)
+app.register_blueprint(sample)
 
 
-def _parse_riot_id(riot_id):
-    value = (riot_id or "").strip()
-    separator = "#" if "#" in value else "-"
-    if separator not in value:
-        raise ValueError("Use a Riot ID in the form Game Name#TAG.")
-    game_name, tag_line = (part.strip() for part in value.rsplit(separator, 1))
-    if not game_name or not tag_line:
-        raise ValueError("Use a Riot ID in the form Game Name#TAG.")
-    return game_name, tag_line
+@app.context_processor
+def navigation():
+    in_sample = request.blueprint == "sample"
+
+    def profile_url(endpoint, **values):
+        return url_for(f"sample.{endpoint}" if in_sample else endpoint, **values)
+
+    return {
+        "profile_url": profile_url,
+        "in_sample": in_sample,
+        "live_enabled": bool(get_api_key()),
+    }
+
+
+@app.get("/healthz")
+def health():
+    return {"status": "ok"}
 
 
 def _canonical_riot_id(riot_id):
-    game_name, tag_line = _parse_riot_id(riot_id)
+    game_name, tag_line = parse_riot_id(riot_id)
     return f"{game_name}#{tag_line}"
 
 
@@ -167,12 +177,9 @@ def _render_empty_history(player_name="", refresh_error=None):
 def _load_match_history(riot_id, match_count):
     matches = load_from_db(riot_id)["matches"]
     refresh_error = None
-    exhausted = False
-
-    while len(matches) <= match_count and not exhausted:
+    if len(matches) < min(match_count + 1, MAX_HISTORY) and get_api_key():
         requested = min(
-            match_count + 1 - len(matches),
-            RIOT_MAX_MATCH_PAGE_SIZE,
+            match_count + 1 - len(matches), PAGE_SIZE + 1, MAX_HISTORY - len(matches)
         )
         try:
             fetched = fetch_recent_games(
@@ -181,13 +188,12 @@ def _load_match_history(riot_id, match_count):
                 count=requested,
             )
             fetched_count = len(fetched["matches"])
-            cached_count = len(matches)
             if fetched_count:
                 matches = save_to_db(fetched, riot_id)["matches"]
-            exhausted = fetched_count < requested or len(matches) <= cached_count
         except (RuntimeError, ValueError) as error:
             refresh_error = _refresh_error_code(error)
-            break
+    elif not matches and not get_api_key():
+        refresh_error = "live_disabled"
 
     return matches, refresh_error
 
@@ -230,7 +236,7 @@ def dashboard():
         return redirect(url_for("index"))
     try:
         riot_id = _canonical_riot_id(requested)
-        game_name, tag_line = _parse_riot_id(riot_id)
+        game_name, tag_line = parse_riot_id(riot_id)
     except ValueError as error:
         return redirect(url_for("index", search_error=_refresh_error_code(error)))
 
@@ -258,7 +264,9 @@ def dashboard():
 def matches():
     init_db()
     requested = request.args.get("player_name", "").strip()
-    offset = max(request.args.get("offset", 0, type=int), 0)
+    offset = request.args.get("offset", 0, type=int)
+    if offset not in range(0, MAX_HISTORY, PAGE_SIZE):
+        abort(400)
     if not requested:
         return _render_empty_history()
 
@@ -273,7 +281,7 @@ def matches():
     match_count = PAGE_SIZE + offset
     matches_found, refresh_error = _load_match_history(riot_id, match_count)
     cached_player = matches_found[0].get("main_player") if matches_found else None
-    game_name, tag_line = _parse_riot_id(riot_id)
+    game_name, tag_line = parse_riot_id(riot_id)
     platform = _platform_from_matches(matches_found)
     identity = _load_identity(
         game_name,
@@ -307,7 +315,11 @@ def matches():
         player_display_name=riot_id,
         profile_icon_url=identity.get("profile_icon_url"),
         offset=offset,
-        has_more=(len(matches_found) > match_count or refresh_error is not None),
+        has_more=match_count < MAX_HISTORY
+        and (
+            len(matches_found) > match_count
+            or (refresh_error is not None and bool(get_api_key()))
+        ),
         next_offset=offset if refresh_error else offset + PAGE_SIZE,
         refresh_error=refresh_error,
         has_player=True,
@@ -317,6 +329,8 @@ def matches():
 
 @app.post("/update")
 def update():
+    if not get_api_key():
+        abort(403)
     init_db()
     try:
         riot_id = _canonical_riot_id(request.args.get("player_name", ""))
@@ -338,12 +352,6 @@ def update():
             )
         )
     return redirect(url_for("matches", player_name=riot_id, refreshed=1))
-
-
-@app.post("/reset")
-def reset():
-    reset_db()
-    return redirect(url_for("index"))
 
 
 def time_ago(value):

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}{{ player_display_name }} · Rift Match Analytics{% endblock %}
+{% macro metric(label, value) %}<dl class="metric"><dt>{{ label }}</dt><dd>{{ value }}</dd></dl>{% endmacro %}
+{% macro champions(title, rows, show_kda=false) %}
+<section class="panel"><h2>{{ title }}</h2><table class="report"><thead><tr><th>Champion</th><th>Games</th><th>Win %</th>{% if show_kda %}<th>KDA</th>{% endif %}</tr></thead><tbody>
+{% for row in rows %}<tr><td>{% if row.champ_img %}<img src="{{ row.champ_img }}" alt="" loading="lazy">{% endif %}{{ row.champ_name }}</td><td>{{ row.games }}</td><td>{{ '%.1f'|format(row.win_rate) }}</td>{% if show_kda %}<td>{{ row.kda if row.kda is not none else 'Perfect' }}</td>{% endif %}</tr>{% endfor %}
+</tbody></table></section>
+{% endmacro %}
+{% block content %}
+<section class="profile-intro"><p class="kicker">Player dashboard</p><h1>{{ player_display_name }}</h1><p>{% if profile_icon_url %}<img class="rank-icon" src="{{ profile_icon_url }}" alt="">{% endif %}{% if player_level is not none %}Level {{ player_level }} · {% endif %}{% if rank_tier %}<img class="rank-icon" src="{{ url_for('static', filename='rank_icons/' ~ rank_tier ~ '.png') }}" alt="">{% endif %}{{ player_rank }}{% if ranked_record %} · {{ ranked_record }}{% endif %}</p><div class="actions"><a class="action" href="{{ profile_url('matches', player_name=player_name) }}">View match history →</a></div></section>
+{% if profile_error %}<p role="status">Some live profile details are unavailable. Cached statistics are shown below.</p>{% endif %}
+{% set stats = dashboard_stats %}
+{% if stats.games %}
+<div class="metric-grid">{{ metric('Matches analyzed', stats.games) }}{{ metric('Win rate', '%.1f%%'|format(stats.win_rate)) }}{{ metric('Wins / losses', '%s / %s'|format(stats.wins, stats.losses)) }}{{ metric('Champions played', stats.champion_count) }}</div>
+<section class="panel"><p class="kicker">Across cached matches · not lifetime totals</p><h2>Performance profile</h2><p>Most played: <strong>{{ stats.top_champion.champ_name }}</strong> · Primary role: {{ stats.primary_role }}</p><div class="metric-grid">{{ metric('Aggregate KDA', stats.avg_kda if stats.avg_kda is not none else 'Perfect') }}{{ metric('CS / min', stats.cs_per_min) }}{{ metric('Avg. damage', stats.avg_damage) }}{{ metric('Avg. vision', stats.avg_vision) }}</div></section>
+<div class="panel-grid">{{ champions('Champion performance',stats.champions,true) }}{{ champions('Ally synergy',stats.allies) }}{{ champions('Opponent record',stats.enemies) }}</div>
+{% else %}<section class="panel"><h2>No cached matches</h2><p>Open match history to check for recent games.</p></section>{% endif %}
+{% endblock %}

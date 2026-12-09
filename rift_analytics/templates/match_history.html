@@ -1,3 +1,6 @@
+{% extends 'base.html' %}
+{% block title %}Match history · Rift Match Analytics{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='match_history.js') }}" defer></script>{% endblock %}
 {% macro icon(src, label, class_name='', champion='') -%}
 <span class="asset {{ class_name }}" title="{{ label }}">{% if src %}<img src="{{ src }}" alt="{{ label }}" {% if
         champion %} data-champion-name="{{ champion }}" {% endif %} loading="lazy" decoding="async" />{% else %}<span
@@ -29,34 +32,7 @@
     </div>
 </div>
 {%- endmacro %}
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <title>{{ player_name ~ ' · ' if player_name else '' }}Match history · Lemon</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap"
-        rel="stylesheet" />
-    <link rel="stylesheet" href="{{ url_for('static', filename='match_history.css') }}" />
-    <script src="{{ url_for('static', filename='match_history.js') }}" defer></script>
-</head>
-
-<body>
-    <header class="site-header">
-        <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark"
-                aria-hidden="true">L</span>LEMON</a>
-        <nav aria-label="Main navigation">
-            <a href="{{ url_for('dashboard', player_name=player_name) }}">Dashboard</a>
-            <a href="{{ url_for('matches', player_name=player_name) }}" aria-current="page">Matches</a>
-        </nav>
-        <a class="find-player" href="{{ url_for('index') }}">Find a player <span aria-hidden="true">↗</span></a>
-    </header>
-    <main class="page-shell">
+{% block content %}
         <div class="breadcrumb">
             <a href="{{ url_for('index') }}">Players</a>
             <span>/</span>
@@ -65,7 +41,7 @@
         <section class="page-heading" aria-labelledby="page-title">
             <div class="profile-heading">
                 <div class="profile-avatar" aria-hidden="true">{% if profile_icon_url %}<img
-                        src="{{ profile_icon_url }}" alt="" />{% else %}{{ player_name[:1]|upper if has_player else 'L'
+                        src="{{ profile_icon_url }}" alt="" />{% else %}{{ player_name[:1]|upper if has_player else 'R'
                     }}{% endif %}</div>
                 <div>
                     <p class="eyebrow">LEAGUE OF LEGENDS <span class="region-badge">{{ matches[0].match_id.split('_')[0]
@@ -75,7 +51,8 @@
                         player to see their match history' }}</p>
                 </div>
             </div>
-            <form action="{{ url_for('matches') }}" method="get" class="player-search" data-loading-form>
+{% if not in_sample and live_enabled %}
+            <form action="{{ profile_url('matches') }}" method="get" class="player-search" data-loading-form>
                 <label for="matches-player-search">Search a summoner</label>
                 <div class="search-field">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -88,15 +65,18 @@
                     <button type="submit" data-loading-label="Searching…">Search</button>
                 </div>
             </form>
+{% endif %}
         </section>
         <nav class="profile-tabs" aria-label="Player profile">
-            <a href="{{ url_for('dashboard', player_name=player_name) }}">Overview</a>
-            <a href="{{ url_for('matches', player_name=player_name) }}" aria-current="page">Match history</a>
+            <a href="{{ profile_url('dashboard', player_name=player_name) }}">Overview</a>
+            <a href="{{ profile_url('matches', player_name=player_name) }}" aria-current="page">Match history</a>
         </nav>
         {% set error = refresh_error or request.args.get('refresh_error') %}
         {% if error %}
         <div class="notice notice-error" role="alert">
-            {% if error == 'invalid_key' %}
+            {% if error == 'live_disabled' %}
+            Live lookups are disabled. <a href="{{ url_for('sample.dashboard') }}">Explore the sample player instead.</a>
+            {% elif error == 'invalid_key' %}
             Match updates are unavailable because Riot rejected the API credentials. Cached matches are still available.
             {% elif error == 'player_not_found' %}
             We couldn’t find that player. Check the game name and tag.
@@ -122,12 +102,12 @@
                     </div>
                     {% if has_player %}
                     <div class="history-actions">
-                        <a href="{{ url_for('dashboard', player_name=player_name) }}">View dashboard <span
+                        <a href="{{ profile_url('dashboard', player_name=player_name) }}">View dashboard <span
                                 aria-hidden="true">↗</span></a>
-                        <form action="{{ url_for('update', player_name=player_name) }}" method="post" data-loading-form>
+                        {% if not in_sample and live_enabled %}<form action="{{ url_for('update', player_name=player_name) }}" method="post" data-loading-form>
                             <button type="submit" class="button button-primary" data-loading-label="Updating…"><span
                                     aria-hidden="true">↻</span> Update</button>
-                        </form>
+                        </form>{% endif %}
                     </div>
                     {% endif %}
                 </div>
@@ -239,7 +219,7 @@
                                 {% for team in match.teams %}
                                 <div class="mini-team" aria-label="{{ team.name }}">
                                     {% for participant in team.players %}
-                                    <a href="{{ url_for('player_matches_by_puuid', puuid=participant.puuid) if participant.puuid else '#' }}"
+                                    <a href="{{ profile_url('player_matches_by_puuid', puuid=participant.puuid) if participant.puuid else '#' }}"
                                         class="mini-player {{ 'is-main' if player and participant.puuid == player.puuid else '' }}"
                                         title="{{ participant.riot_id }} · {{ participant.champ_name }}">{{
                                         icon(participant.champ_img, participant.champ_name, 'mini-champion',
@@ -295,7 +275,7 @@
                                                 <div class="scoreboard-player">
                                                     {{ loadout(participant) }}
                                                     <div class="player-identity">
-                                                        <a href="{{ url_for('player_matches_by_puuid', puuid=participant.puuid) if participant.puuid else '#' }}"
+                                                        <a href="{{ profile_url('player_matches_by_puuid', puuid=participant.puuid) if participant.puuid else '#' }}"
                                                             title="{{ participant.riot_id }}">{{
                                                             participant.display_name }}</a>
                                                         <span class="player-rank">{{ participant.role_label }}{% if
@@ -379,23 +359,11 @@
                 </div>
                 {% if has_player and has_more %}
                 <a class="load-more button" id="load-more"
-                    href="{{ url_for('matches', player_name=player_name, offset=next_offset) }}">{{ 'Retry loading
+                    href="{{ profile_url('matches', player_name=player_name, offset=next_offset) }}">{{ 'Retry loading
                     matches' if refresh_error else 'Load more matches' }} <span aria-hidden="true">↓</span></a>
                 {% elif matches %}
                 <p class="history-end">You’ve reached the end of this player’s available match history.</p>
                 {% endif %}
             </section>
         </div>
-        <footer class="page-footer">
-            <span>LEMON <span class="footer-dot">/</span> A closer look at your game.</span>
-            {% if has_player %}
-            <form action="{{ url_for('reset') }}" method="post" data-loading-form>
-                <button type="submit" class="reset-history" data-loading-label="Resetting…">Reset cached
-                    history</button>
-            </form>
-            {% endif %}
-        </footer>
-    </main>
-</body>
-
-</html>
+{% endblock %}

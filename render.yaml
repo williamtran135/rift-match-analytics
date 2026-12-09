@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: rift-match-analytics
+    runtime: python
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: uv sync --locked --no-dev
+    startCommand: .venv/bin/gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --access-logfile - rift_analytics.app:app
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_PATH
+        value: /tmp/rift-matches.db
+      - key: UV_VERSION
+        value: 0.9.22

@@ -169,7 +169,7 @@ async function runMatchesTests(source) {
 if (typeof module !== 'undefined' && require.main === module) {
     const fs = require('node:fs');
     const path = require('node:path');
-    const source = fs.readFileSync(path.join(__dirname, '../lemon/static/match_history.js'), 'utf8');
+    const source = fs.readFileSync(path.join(__dirname, '../rift_analytics/static/match_history.js'), 'utf8');
     runMatchesTests(source).then(results => {
         for (const result of results) console.log(`PASS ${result}`);
         console.log(`${results.length} JavaScript checks passed`);

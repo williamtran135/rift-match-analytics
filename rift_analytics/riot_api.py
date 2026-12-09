@@ -5,7 +5,7 @@ from urllib.parse import quote
 import requests
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).with_name(".env"))
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 _SESSION = requests.Session()
 
 
@@ -18,7 +18,7 @@ class RiotAPIError(RuntimeError):
 
 
 def get_api_key():
-    return os.environ.get("API_KEY", "").strip()
+    return os.environ.get("RIOT_API_KEY", "").strip()
 
 
 def _get(url, request_name, api_key, params=None):

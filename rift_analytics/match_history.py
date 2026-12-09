@@ -80,7 +80,7 @@ def _boolean(value):
     return bool(number) if number in (0, 1) else None
 
 
-def _result(match, main_player):
+def match_result(match, main_player):
     if (
         _boolean(match.get("is_remake")) is True
         or _boolean(match.get("remake")) is True
@@ -228,7 +228,7 @@ def prepare_match_history(matches, queue_map):
         match["main_player"] = (
             players[main_player_index] if main_player_index is not None else None
         )
-        match["result"] = _result(source, match["main_player"])
+        match["result"] = match_result(source, match["main_player"])
         match["result_label"] = match["result"].capitalize()
         match["win"] = {"victory": True, "defeat": False}.get(match["result"])
         match["game_duration"] = duration
@@ -273,7 +273,7 @@ def summarize_matches(matches):
         if not main_player:
             continue
         games += 1
-        result = _result(match, main_player)
+        result = match_result(match, main_player)
         wins += result == "victory"
         losses += result == "defeat"
         remakes += result == "remake"

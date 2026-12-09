@@ -10,3 +10,7 @@ wheels/
 .vscode/
 .ruff_cache/
 .pytest_cache/
+instance/
+*.db-*
+.env.*
+!.env.example

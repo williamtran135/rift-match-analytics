@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="hero">
+  <p class="kicker">League of Legends · Match analysis</p>
+  <h1>What changed between wins and losses?</h1>
+  <p class="lede">Explore a player’s match history, compare champion performance, and drill into the ten-player scoreboard behind each result.</p>
+  <div class="actions"><a class="action" href="{{ url_for('sample.dashboard') }}">Explore sample player →</a><span class="muted">Fictional data · no sign-in</span></div>
+</section>
+<section class="panel live-search" aria-labelledby="lookup">
+  <h2 id="lookup">Search a Riot ID</h2>
+  {% if search_error %}<p role="alert">Check the name and tag. Use the format Game Name#TAG.</p>{% endif %}
+  {% if live_enabled %}<form method="get" action="{{ url_for('matches') }}"><label for="riot-id">Americas player</label><div class="actions"><input id="riot-id" name="player_name" type="search" required maxlength="100" placeholder="Game Name#TAG"><button class="search-submit" type="submit">Search player</button></div></form>
+  {% else %}<p>Live lookup isn’t enabled on this instance. The sample includes four matches and two complete teams; select any participant to see their perspective.</p>{% endif %}
+</section>
+{% endblock %}

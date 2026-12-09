@@ -4,13 +4,12 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from lemon import riot_api
-from lemon import app
+from rift_analytics import app, riot_api
 
 
 class RiotApiTests(unittest.TestCase):
     def test_api_key_comes_from_environment(self):
-        with patch.dict(os.environ, {"API_KEY": "test-key"}):
+        with patch.dict(os.environ, {"RIOT_API_KEY": "test-key"}):
             self.assertEqual(riot_api.get_api_key(), "test-key")
 
     def test_account_request_uses_header_and_url_encoding(self):

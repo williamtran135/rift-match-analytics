@@ -1,15 +1,28 @@
 import os
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 DATABASE_PATH = Path(
-    os.environ.get("DATABASE_PATH", Path(__file__).with_name("lemon.db"))
+    os.environ.get(
+        "DATABASE_PATH", Path(__file__).resolve().parents[1] / "instance" / "matches.db"
+    )
 )
+_database_override = ContextVar("database_override", default=None)
+
+
+@contextmanager
+def use_database(path):
+    token = _database_override.set(path)
+    try:
+        yield
+    finally:
+        _database_override.reset(token)
 
 
 def connect():
-    connection = sqlite3.connect(DATABASE_PATH)
+    connection = sqlite3.connect(_database_override.get() or DATABASE_PATH, timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
@@ -25,7 +38,9 @@ def _add_missing_columns(connection, table, columns):
 
 
 def init_db():
-    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    (_database_override.get() or DATABASE_PATH).parent.mkdir(
+        parents=True, exist_ok=True
+    )
     with closing(connect()) as connection, connection:
         connection.executescript("""
             CREATE TABLE IF NOT EXISTS players (
@@ -42,7 +57,8 @@ def init_db():
                 game_creation INTEGER NOT NULL,
                 game_start_timestamp INTEGER NOT NULL,
                 game_end_timestamp INTEGER NOT NULL,
-                queue_id INTEGER NOT NULL
+                queue_id INTEGER NOT NULL,
+                is_remake INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS player_matches (
@@ -50,7 +66,7 @@ def init_db():
                 match_id TEXT NOT NULL REFERENCES matches(match_id) ON DELETE CASCADE,
                 champ_name TEXT NOT NULL,
                 champ_img TEXT,
-                win INTEGER NOT NULL,
+                win INTEGER,
                 kills INTEGER NOT NULL,
                 assists INTEGER NOT NULL,
                 deaths INTEGER NOT NULL,
@@ -119,6 +135,9 @@ def init_db():
             "WHERE game_start_timestamp IS NULL"
         )
         _add_missing_columns(connection, "player_matches", {"position": "TEXT"})
+        _add_missing_columns(
+            connection, "matches", {"is_remake": "INTEGER NOT NULL DEFAULT 0"}
+        )
 
 
 def reset_db():

@@ -2,7 +2,7 @@ import copy
 import math
 import unittest
 
-from lemon.match_history import prepare_match_history, summarize_matches
+from rift_analytics.match_history import prepare_match_history, summarize_matches
 
 
 def player(index, team=100, **overrides):
