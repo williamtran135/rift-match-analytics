@@ -1,0 +1,401 @@
+{% macro icon(src, label, class_name='', champion='') -%}
+<span class="asset {{ class_name }}" title="{{ label }}">{% if src %}<img src="{{ src }}" alt="{{ label }}" {% if
+        champion %} data-champion-name="{{ champion }}" {% endif %} loading="lazy" decoding="async" />{% else %}<span
+        class="asset-placeholder" aria-label="{{ label }} unavailable">—</span>{% endif %}</span>
+{%- endmacro %}
+{% macro build(player) -%}
+<div class="item-build" aria-label="Item build">
+    {% for i in range(6) %}
+    {{ icon(player['item_' ~ i ~ '_img'], 'Item ' ~ player['item_' ~ i] if player['item_' ~ i] else 'Empty item slot',
+    'item-icon') }}
+    {% endfor %}
+    {{ icon(player.trinket_img, 'Trinket ' ~ player.trinket if player.trinket else 'Empty trinket slot', 'item-icon
+    trinket') }}
+</div>
+{%- endmacro %}
+{% macro loadout(player) -%}
+<div class="loadout">
+    <div class="champion-portrait">
+        {{ icon(player.champ_img, player.champ_name, 'champion-icon', player.champ_name) }}
+        <span class="champion-level" title="Champion level">{{ player.champ_level }}</span>
+    </div>
+    <div class="spell-stack">
+        {{ icon(player.summoner_1_img, 'Summoner spell ' ~ player.summoner_1_id, 'spell-icon') }}
+        {{ icon(player.summoner_2_img, 'Summoner spell ' ~ player.summoner_2_id, 'spell-icon') }}
+    </div>
+    <div class="rune-stack">
+        {{ icon(player.keystone_img, 'Keystone ' ~ player.keystone, 'rune-icon') }}
+        {{ icon(player.tree_2_img, 'Secondary rune tree ' ~ player.tree_2, 'rune-icon secondary-rune') }}
+    </div>
+</div>
+{%- endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>{{ player_name ~ ' · ' if player_name else '' }}Match history · Lemon</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap"
+        rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='match_history.css') }}" />
+    <script src="{{ url_for('static', filename='match_history.js') }}" defer></script>
+</head>
+
+<body>
+    <header class="site-header">
+        <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark"
+                aria-hidden="true">L</span>LEMON</a>
+        <nav aria-label="Main navigation">
+            <a href="{{ url_for('dashboard', player_name=player_name) }}">Dashboard</a>
+            <a href="{{ url_for('matches', player_name=player_name) }}" aria-current="page">Matches</a>
+        </nav>
+        <a class="find-player" href="{{ url_for('index') }}">Find a player <span aria-hidden="true">↗</span></a>
+    </header>
+    <main class="page-shell">
+        <div class="breadcrumb">
+            <a href="{{ url_for('index') }}">Players</a>
+            <span>/</span>
+            <span>Match history</span>
+        </div>
+        <section class="page-heading" aria-labelledby="page-title">
+            <div class="profile-heading">
+                <div class="profile-avatar" aria-hidden="true">{% if profile_icon_url %}<img
+                        src="{{ profile_icon_url }}" alt="" />{% else %}{{ player_name[:1]|upper if has_player else 'L'
+                    }}{% endif %}</div>
+                <div>
+                    <p class="eyebrow">LEAGUE OF LEGENDS <span class="region-badge">{{ matches[0].match_id.split('_')[0]
+                            if matches else 'NA' }}</span></p>
+                    <h1 id="page-title">{{ player_display_name if has_player else 'Match history' }}</h1>
+                    <p class="page-description">{{ 'Match history and game performance' if has_player else 'Search for a
+                        player to see their match history' }}</p>
+                </div>
+            </div>
+            <form action="{{ url_for('matches') }}" method="get" class="player-search" data-loading-form>
+                <label for="matches-player-search">Search a summoner</label>
+                <div class="search-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="10.5" cy="10.5" r="6.5" />
+                        <path d="m16 16 4 4" />
+                    </svg>
+                    <input id="matches-player-search" name="player_name"
+                        value="{{ player_display_name if has_player else player_name }}" placeholder="Game name#TAG"
+                        type="search" required autocomplete="off" />
+                    <button type="submit" data-loading-label="Searching…">Search</button>
+                </div>
+            </form>
+        </section>
+        <nav class="profile-tabs" aria-label="Player profile">
+            <a href="{{ url_for('dashboard', player_name=player_name) }}">Overview</a>
+            <a href="{{ url_for('matches', player_name=player_name) }}" aria-current="page">Match history</a>
+        </nav>
+        {% set error = refresh_error or request.args.get('refresh_error') %}
+        {% if error %}
+        <div class="notice notice-error" role="alert">
+            {% if error == 'invalid_key' %}
+            Match updates are unavailable because Riot rejected the API credentials. Cached matches are still available.
+            {% elif error == 'player_not_found' %}
+            We couldn’t find that player. Check the game name and tag.
+            {% elif error == 'rate_limited' %}
+            Riot is receiving too many requests. Please try again in a minute.
+            {% elif error == 'invalid_player' %}
+            Enter a Riot ID in the format Game Name#TAG.
+            {% else %}
+            We couldn’t reach Riot right now. Please try again shortly.
+            {% endif %}
+        </div>
+        {% elif request.args.get('refreshed') %}
+        <div class="notice notice-success" role="status">
+            Match history is up to date.
+        </div>
+        {% endif %}
+        <div class="profile-layout no-profile">
+            <section class="history-section" aria-label="Player match history">
+                <div class="history-toolbar">
+                    <div class="history-title">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        <h2>Match history</h2>
+                    </div>
+                    {% if has_player %}
+                    <div class="history-actions">
+                        <a href="{{ url_for('dashboard', player_name=player_name) }}">View dashboard <span
+                                aria-hidden="true">↗</span></a>
+                        <form action="{{ url_for('update', player_name=player_name) }}" method="post" data-loading-form>
+                            <button type="submit" class="button button-primary" data-loading-label="Updating…"><span
+                                    aria-hidden="true">↻</span> Update</button>
+                        </form>
+                    </div>
+                    {% endif %}
+                </div>
+                {% if matches %}
+                <div class="history-overview">
+                    <div class="winrate-ring" id="winrate-ring" style="--win-rate: {{ history_stats.win_rate }}%">
+                        <div>
+                            <strong data-stat="win-rate">{{ '%.0f'|format(history_stats.win_rate) }}%</strong>
+                            <span>Win rate</span>
+                        </div>
+                    </div>
+                    <div class="overview-record">
+                        <span class="overline">RECENT PERFORMANCE</span>
+                        <strong><span data-stat="games">{{ history_stats.games }}</span> games <span
+                                class="record-divider">/</span> <span class="text-win"><span data-stat="wins">{{
+                                    history_stats.wins }}</span>W</span> <span class="text-loss"><span
+                                    data-stat="losses">{{ history_stats.losses }}</span>L</span></strong>
+                        <span class="muted">Based on the matches shown below</span>
+                    </div>
+                    <div class="overview-metric">
+                        <span class="overline">AVERAGE KDA</span>
+                        <strong><span data-stat="avg-kills">{{ '%.1f'|format(history_stats.avg_kills) }}</span> <span
+                                class="muted">/</span> <span class="text-loss" data-stat="avg-deaths">{{
+                                '%.1f'|format(history_stats.avg_deaths) }}</span> <span class="muted">/</span> <span
+                                data-stat="avg-assists">{{ '%.1f'|format(history_stats.avg_assists) }}</span></strong>
+                        <span class="muted" data-stat="kda-ratio">{{ '%.2f:1 KDA'|format(history_stats.avg_kda) if
+                            history_stats.avg_kda is not none else 'Perfect KDA' }}</span>
+                    </div>
+                    <div class="overview-metric cs-overview">
+                        <span class="overline">FARMING</span>
+                        <strong><span data-stat="cs-per-min">{{ '%.1f'|format(history_stats.cs_per_min) }}</span>
+                            <small>CS / min</small></strong>
+                        <span class="muted">Across displayed games</span>
+                    </div>
+                </div>
+                <div class="filter-bar">
+                    <div class="queue-filters" role="group" aria-label="Filter by queue">
+                        <button type="button" class="queue-filter active" data-queue="all" aria-pressed="true">All
+                            games</button>
+                        <button type="button" class="queue-filter" data-queue="420" aria-pressed="false">Ranked
+                            Solo/Duo</button>
+                        <button type="button" class="queue-filter" data-queue="440" aria-pressed="false">Ranked
+                            Flex</button>
+                        <button type="button" class="queue-filter" data-queue="450" aria-pressed="false">ARAM</button>
+                        {% for queue in matches|map(attribute='queue_id')|unique %}
+                        {% if queue not in [420, 440, 450] %}
+                        <button type="button" class="queue-filter" data-queue="{{ queue }}" aria-pressed="false">{{
+                            queue_map.get(queue, 'Queue ' ~ queue) }}</button>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                    <label class="outcome-filter"><span class="sr-only">Filter by result</span><select
+                            id="result-filter">
+                            <option value="all">All results</option>
+                            <option value="victory">Victories</option>
+                            <option value="defeat">Defeats</option>{% if matches|selectattr('result', 'equalto',
+                            'remake')|list %}<option value="remake">Remakes</option>{% endif %}
+                        </select></label>
+                </div>
+                <div class="list-caption">
+                    <span id="match-count" aria-live="polite">{{ matches|length }} matches shown</span>
+                    <span>Most recent first <span aria-hidden="true">↓</span></span>
+                </div>
+                {% endif %}
+                <div class="match-list" id="match-list">
+                    {% for match in matches %}
+                    {% set player = match.main_player %}
+                    <article class="match-entry {{ match.result }}" data-queue="{{ match.queue_id }}"
+                        data-result="{{ match.result }}" data-has-player="{{ 'true' if player else 'false' }}"
+                        data-kills="{{ player.kills if player else 0 }}"
+                        data-deaths="{{ player.deaths if player else 0 }}"
+                        data-assists="{{ player.assists if player else 0 }}"
+                        data-cs="{{ player.total_minions_killed if player else 0 }}"
+                        data-duration="{{ match.game_duration }}">
+                        <div class="match-card">
+                            <div class="match-meta">
+                                <strong class="queue-name">{{ match.queue_name }}</strong>
+                                <time datetime="{{ match.played_at }}" title="{{ match.played_at }}">{{
+                                    match.game_end_timestamp|timeago }}</time>
+                                <span class="meta-rule"></span>
+                                <strong class="match-result">{{ match.result_label }}</strong>
+                                <span class="match-duration">{{ match.duration_label }}</span>
+                            </div>
+                            <div class="match-performance">
+                                {% if player %}
+                                <div class="performance-top">
+                                    {{ loadout(player) }}
+                                    <div class="kda-block">
+                                        <strong class="kda-numbers">{{ player.kills }} <span>/</span> <b>{{
+                                                player.deaths }}</b> <span>/</span> {{ player.assists }}</strong>
+                                        <span class="kda-ratio">{{ player.kda_label }}{% if player.deaths %} KDA{% endif
+                                            %}</span>
+                                    </div>
+                                    <div class="player-metrics">
+                                        <span class="kill-participation" title="Kill participation">P/Kill {{
+                                            '%.0f%%'|format(player.kp) if player.kp is not none else '—' }}</span>
+                                        <span>CS {{ player.total_minions_killed }} <span class="muted">({{
+                                                '%.1f'|format(player.cs_per_min) }})</span></span>
+                                    </div>
+                                </div>
+                                <div class="performance-bottom">
+                                    {{ build(player) }}
+                                </div>
+                                {% else %}
+                                <p class="muted">Player details unavailable for this match.</p>
+                                {% endif %}
+                            </div>
+                            <div class="mini-rosters" aria-label="Match participants">
+                                {% for team in match.teams %}
+                                <div class="mini-team" aria-label="{{ team.name }}">
+                                    {% for participant in team.players %}
+                                    <a href="{{ url_for('player_matches_by_puuid', puuid=participant.puuid) if participant.puuid else '#' }}"
+                                        class="mini-player {{ 'is-main' if player and participant.puuid == player.puuid else '' }}"
+                                        title="{{ participant.riot_id }} · {{ participant.champ_name }}">{{
+                                        icon(participant.champ_img, participant.champ_name, 'mini-champion',
+                                        participant.champ_name) }}<span>{{ participant.display_name }}</span></a>
+                                    {% endfor %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                            <button type="button" class="expand-match" aria-expanded="false"
+                                aria-controls="match-details-{{ loop.index }}"
+                                aria-label="Expand {{ match.queue_name }} {{ match.result_label|lower }} match details"><svg
+                                    viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="m7 10 5 5 5-5" />
+                                </svg></button>
+                        </div>
+                        <div class="match-details" id="match-details-{{ loop.index }}" hidden>
+                            <div class="details-heading">
+                                <strong>Overview</strong>
+                                <span>{{ match.queue_name }} <span aria-hidden="true">·</span> {{ match.duration_label
+                                    }} <span class="match-id">· {{ match.match_id }}</span></span>
+                            </div>
+                            <div class="scoreboard-scroll" role="region" aria-label="Full match scoreboard"
+                                tabindex="0">
+                                {% for team in match.teams %}
+                                <table class="scoreboard team-{{ team.id }}">
+                                    <caption class="sr-only">{{ team.name }} · {{ team.result_label }}</caption>
+                                    <colgroup>
+                                        <col class="col-player" />
+                                        <col class="col-kda" />
+                                        <col class="col-damage" />
+                                        <col class="col-wards" />
+                                        <col class="col-cs" />
+                                        <col class="col-items" />
+                                    </colgroup>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col" class="team-title"><span
+                                                    class="{{ 'text-win' if team.win else 'text-loss' }}">{{
+                                                    team.result_label }}</span> <span class="muted">({{ team.name
+                                                    }})</span></th>
+                                            <th scope="col">KDA</th>
+                                            <th scope="col">Damage</th>
+                                            <th scope="col">Wards</th>
+                                            <th scope="col">CS</th>
+                                            <th scope="col">Items</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for participant in team.players %}
+                                        <tr
+                                            class="player-row {{ 'is-main' if player and participant.puuid == player.puuid else '' }}">
+                                            <th scope="row">
+                                                <div class="scoreboard-player">
+                                                    {{ loadout(participant) }}
+                                                    <div class="player-identity">
+                                                        <a href="{{ url_for('player_matches_by_puuid', puuid=participant.puuid) if participant.puuid else '#' }}"
+                                                            title="{{ participant.riot_id }}">{{
+                                                            participant.display_name }}</a>
+                                                        <span class="player-rank">{{ participant.role_label }}{% if
+                                                            player and participant.puuid == player.puuid %}<b
+                                                                class="you-badge">YOU</b>{% endif %}</span>
+                                                    </div>
+                                                </div>
+                                            </th>
+                                            <td>
+                                                <div class="row-kda">
+                                                    {{ participant.kills }}
+                                                    /
+                                                    <span>{{ participant.deaths }}</span>
+                                                    /
+                                                    {{ participant.assists }}
+                                                    <small>({{ '%.0f%%'|format(participant.kp) if participant.kp is not
+                                                        none else '—' }})</small>
+                                                </div>
+                                                <span class="secondary-stat">{{ participant.kda_label }}</span>
+                                            </td>
+                                            <td>
+                                                <span title="Damage dealt to champions">{{
+                                                    '{:,}'.format(participant.damage) }}</span>
+                                                <div class="damage-track" aria-hidden="true">
+                                                    <span style="width: {{ participant.damage_percent }}%"></span>
+                                                </div>
+                                                <span class="secondary-stat" title="Gold earned">{{
+                                                    participant.gold_label }} gold</span>
+                                            </td>
+                                            <td><span title="Vision score">{{ participant.vision }} <small
+                                                        class="muted">vision</small></span><span class="secondary-stat"
+                                                    title="Wards placed / wards destroyed">{{ participant.wards_placed
+                                                    }} / {{ participant.wards_killed }}</span></td>
+                                            <td>{{ participant.total_minions_killed }}<span class="secondary-stat">{{
+                                                    '%.1f'|format(participant.cs_per_min) }} / min</span></td>
+                                            <td>{{ build(participant) }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                                {% if loop.first %}
+                                <div class="team-comparison">
+                                    <span class="text-win">Blue team</span>
+                                    <span><b>{{ match.teams[0].kills if match.teams[0].kills is not none else '—' }}</b>
+                                        <span class="muted">TOTAL KILLS</span> <b>{{ match.teams[1].kills if
+                                            match.teams[1].kills is not none else '—' }}</b></span>
+                                    <span><b>{{ '{:,}'.format(match.teams[0].gold) if match.teams[0].gold is not none
+                                            else '—' }}</b> <span class="muted">TOTAL GOLD</span> <b>{{
+                                            '{:,}'.format(match.teams[1].gold) if match.teams[1].gold is not none else
+                                            '—' }}</b></span>
+                                    <span class="text-loss">Red team</span>
+                                </div>
+                                {% endif %}
+                                {% endfor %}
+                            </div>
+                            <div class="details-footer">
+                                <button type="button" class="collapse-match">Collapse <span
+                                        aria-hidden="true">⌃</span></button>
+                            </div>
+                        </div>
+                    </article>
+                    {% else %}
+                    <div class="empty-state">
+                        <div class="empty-icon" aria-hidden="true">
+                            ≡
+                        </div>
+                        <h2>{{ 'No matches yet' if has_player else 'Your next insight starts here' }}</h2>
+                        <p>{{ 'No cached matches were found for this player. Update the history to check for recent
+                            games.' if has_player else 'Search for a Riot ID to explore their matches, builds, and team
+                            performance.' }}</p>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div id="filter-empty" class="empty-state" hidden>
+                    <div class="empty-icon" aria-hidden="true">
+                        ≡
+                    </div>
+                    <h2>No matching games</h2>
+                    <p>There are no loaded matches for these filters. Try another queue or load more games.</p>
+                    <button type="button" class="button" id="clear-filters">Clear filters</button>
+                </div>
+                {% if has_player and has_more %}
+                <a class="load-more button" id="load-more"
+                    href="{{ url_for('matches', player_name=player_name, offset=next_offset) }}">{{ 'Retry loading
+                    matches' if refresh_error else 'Load more matches' }} <span aria-hidden="true">↓</span></a>
+                {% elif matches %}
+                <p class="history-end">You’ve reached the end of this player’s available match history.</p>
+                {% endif %}
+            </section>
+        </div>
+        <footer class="page-footer">
+            <span>LEMON <span class="footer-dot">/</span> A closer look at your game.</span>
+            {% if has_player %}
+            <form action="{{ url_for('reset') }}" method="post" data-loading-form>
+                <button type="submit" class="reset-history" data-loading-label="Resetting…">Reset cached
+                    history</button>
+            </form>
+            {% endif %}
+        </footer>
+    </main>
+</body>
+
+</html>
